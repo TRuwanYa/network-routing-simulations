@@ -1,15 +1,16 @@
 # Multi-Router Campus Network
 
-A Cisco Packet Tracer simulation of a departmental campus network with a redundant router backbone, central administration services and a simulated external network. The project provides a common topology for studying dynamic routing, path selection, resilience, hierarchical routing, routing authentication and edge network services.
+A Cisco Packet Tracer simulation of a departmental campus network with a redundant router backbone, central administration services and a simulated external network. The project provides a common topology for experimentally investigating dynamic routing, path selection, resilience, hierarchical routing, routing authentication, unequal-cost multipath routing and edge network services.
 
 ## Objectives
 
 - Design a segmented IPv4 campus network using variable-length subnet masks (VLSM).
 - Configure Ethernet and serial router interfaces and verify directly connected networks.
 - Provide redundant paths between departmental routers.
-- Evaluate dynamic routing protocols on an identical physical topology.
+- Evaluate RIPv2, OSPFv2 and EIGRP on an identical physical topology.
 - Investigate route convergence, equal-cost paths and simulated external access using NAT/PAT.
 - Demonstrate OSPF cost-based routing, automatic failover, multi-area architecture and routing authentication.
+- Investigate EIGRP composite metrics, the feasibility condition, DUAL recovery and unequal-cost route installation.
 
 ## Physical network topology
 
@@ -116,7 +117,7 @@ Test each host's default gateway and adjacent router addresses using `ping`. The
 |---|---|---|
 | RIPv2 | Implemented | [RIPv2 experiment](ripv2/README.md) |
 | OSPFv2 | Implemented | [OSPF experiments](03-ospf-routing/README.md) |
-| EIGRP | Planned | DUAL, composite metrics and convergence comparison |
+| EIGRP | Implemented | [EIGRP experiments](eigrp/README.md) |
 
 Full static routing is not repeated here because it was demonstrated in the preceding basic network project. The extended topology focuses on dynamic routing and resilience.
 
@@ -138,30 +139,54 @@ The OSPF implementation reuses the same physical topology and addressing scheme.
 | 03 — Multi-area OSPF | Area Border Routers, inter-area routes (`O IA`) and Type 3 Summary LSAs | [README](03-ospf-routing/03-multi-area-ospf/README.md) | [Packet Tracer](03-ospf-routing/03-multi-area-ospf/ospf-multi-area.pkt) |
 | 04 — Secure OSPF | Matching MD5 keys permit adjacency; mismatched keys cause adjacency loss and rerouting; correcting the key restores adjacency | [README](03-ospf-routing/04-secure-ospf/README.md) | [Packet Tracer](03-ospf-routing/04-secure-ospf/ospf-authentication.pkt) |
 
-### RIPv2 and OSPF comparison
+### EIGRP — Advanced distance-vector routing
 
-| Feature | RIPv2 | OSPFv2 |
+Classic IPv4 EIGRP is configured using AS 100 with automatic summarization disabled and default metric weights. The baseline verifies neighbor adjacencies, topology tables, internal reachability and equal-cost successors. The baseline is documented in the [main EIGRP README](eigrp/README.md), rather than as a separate experiment.
+
+Four controlled experiments investigate composite metric sensitivity, loop-free backup eligibility, DUAL recovery and unequal-cost multipath routing. R1 is the primary observation point and the Civil Engineering LAN (10.0.4.0/24) is the principal destination.
+
+| Experiment | Key observation | Documentation |
 |---|---|---|
-| Routing approach | Distance-vector | Link-state |
-| Metric | Hop count | Cumulative interface cost |
-| Path calculation | Distance-vector algorithm | Dijkstra's shortest-path-first algorithm |
-| Network hierarchy | Flat routing domain | Backbone and multiple areas |
-| Routing updates | Periodic and triggered updates | Event-driven LSA flooding with periodic refresh |
-| Maximum usable hop count | 15 | No RIP-style 15-hop limit |
-| Equal-cost multipath | Supported | Supported |
-| Authentication | Supports MD5 | Supports MD5 and stronger mechanisms on compatible platforms; integrates with adjacency and area configuration |
+| Baseline verification | Three R1 neighbors and two equal-cost successors with metric 2,682,112 | [Baseline](eigrp/README.md) |
+| 02 — Composite metric analysis | Delay-only, bandwidth-only and combined changes produce alternative metrics of 2,938,112, 3,584,256 and 3,840,256 | [README](eigrp/composite-metric-analysis/README.md) |
+| 03 — Feasibility condition | Increasing downstream delay raises reported distance from 2,170,112 to 2,938,112, exceeding the primary FD of 2,682,112 | [README](eigrp/feasibility-condition/README.md) |
+| 04 — DUAL convergence | Both failure scenarios recover via R3; final metrics are 2,938,112 with a feasible successor and 3,706,112 without one | [README](eigrp/dual-convergence/README.md) |
+| 05 — Unequal-cost load balancing | Variance 2 installs two eligible unequal-cost routes; a non-feasible alternative remains excluded even at variance 10 | [README](eigrp/unequal-cost-load-balancing/README.md) |
 
-The OSPF experiments demonstrate greater control over path selection, hierarchical routing and authenticated adjacency management. Both protocols support redundancy and authentication; these features are not exclusive to OSPF. OSPF generally offers faster convergence, but this project does not establish a controlled quantitative convergence comparison between the protocols.
+The experiments distinguish path cost from backup eligibility: a route can be physically available but fail the feasibility condition. DUAL can promote a feasible successor locally for a destination, whereas recovery without one can require a diffusing Query/Reply computation. Variance expands the eligible metric range but does not override feasibility.
+
+## Routing protocol comparison
+
+| Feature | RIPv2 | OSPFv2 | EIGRP |
+|---|---|---|---|
+| Routing approach | Distance-vector | Link-state | Advanced distance-vector |
+| Metric | Hop count | Cumulative interface cost | Composite metric (bandwidth and delay by default) |
+| Path calculation | Distance-vector algorithm | Dijkstra SPF | DUAL |
+| Network hierarchy | Flat routing domain | Backbone and multiple areas | Autonomous system; supports summarization and stub routing |
+| Routing updates | Periodic and triggered | Event-driven LSA flooding with periodic refresh | Partial, triggered updates; periodic hellos |
+| Hop-count limit | 15 usable hops | No RIP-style 15-hop limit | Configurable; 100 in the observed configuration |
+| Equal-cost multipath | Supported | Supported | Supported |
+| Unequal-cost multipath | Not native | Not native | Supported through variance and feasibility |
+| Authentication | Supports MD5 | Supports MD5 and stronger mechanisms on compatible platforms | Supports MD5 and stronger mechanisms on compatible platforms |
+| Internal administrative distance (Cisco defaults) | 120 | 110 | 90 |
+
+These are protocol characteristics, not measured comparative performance results. Administrative distance expresses local route-source preference rather than protocol quality or speed. The experiments demonstrate different mechanisms for path selection and resilience, but do not establish a controlled quantitative convergence ranking across all three protocols.
 
 ## Running the simulation
 
 1. Open [extended-network-base.pkt](extended-network-base.pkt) in Cisco Packet Tracer to inspect the unmodified base network.
-2. Open the [RIPv2 documentation](ripv2/README.md) or [OSPF documentation](03-ospf-routing/README.md) and select the corresponding simulation.
+2. Open the [RIPv2 documentation](ripv2/README.md), [OSPF documentation](ospf/README.md) or [EIGRP documentation](eigrp/README.md) and select the corresponding simulation.
 3. Use the interface addressing table and protocol README to inspect and verify the configuration.
 4. Reproduce the experiments using separate Packet Tracer files to preserve the baseline and isolate configuration changes.
 
 ## Tools and scope
 
-Cisco Packet Tracer, Cisco IOS CLI, IPv4, VLSM, Ethernet, serial WAN links, RIPv2, OSPFv2 and simulated NAT/PAT. This is an educational simulation; performance and convergence observations are not production hardware benchmarks. Redundancy is limited to the internal ring, and no production firewall, ISP or high-availability edge design is implied.
+Cisco Packet Tracer, Cisco IOS CLI, IPv4, VLSM, Ethernet, serial WAN links, RIPv2, OSPFv2, EIGRP and simulated NAT/PAT. This is an educational simulation; performance and convergence observations are not production hardware benchmarks. Redundancy is limited to the internal ring, and no production firewall, ISP or high-availability edge design is implied.
 
-The multi-area experiment demonstrates hierarchy rather than measuring scalability at production scale. MD5 authentication is used for lab compatibility on one tested link; it does not encrypt traffic or secure the entire routing domain. External connectivity and NAT/PAT are not claimed as verified in the OSPF experiments.
+The multi-area experiment demonstrates hierarchy rather than measuring scalability at production scale. MD5 authentication is used for lab compatibility on one tested OSPF link; it does not encrypt traffic or secure the entire routing domain. External connectivity and NAT/PAT are not claimed as verified in the OSPF or EIGRP experiments.
+
+EIGRP bandwidth and delay settings are routing metric inputs, not measured throughput or latency. Packet Tracer omitted a non-feasible alternative from the target's all-links output; the exact cause was not established. EIGRP traffic counters are process-wide, and the simulation captures do not establish precise per-prefix convergence times. Unequal-cost route installation was verified, but actual packet distribution ratios were not measured.
+
+## Conclusion
+
+The common campus topology provides a consistent foundation for studying three dynamic routing protocols. RIPv2 demonstrates hop-count routing and simulated edge services, OSPF demonstrates link-state path selection, hierarchy and authenticated adjacency management, and EIGRP demonstrates composite metric selection, loop-free backup eligibility, DUAL recovery and unequal-cost route installation. Together these investigations illustrate how different routing mechanisms address reachability, redundancy and path selection without implying that one protocol is universally superior.
